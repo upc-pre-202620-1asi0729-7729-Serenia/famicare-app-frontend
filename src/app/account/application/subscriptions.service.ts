@@ -1,8 +1,9 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, map, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { UserSubscription } from '../../core/infrastructure/local-db.service';
+import { AuthService } from '../../iam/application/auth.service';
 
 export interface PaymentMethodPayload {
   token: string;
@@ -15,8 +16,12 @@ export interface PaymentMethodPayload {
 @Injectable({ providedIn: 'root' })
 export class SubscriptionsService {
   private http = inject(HttpClient);
+  private authService = inject(AuthService);
   private readonly apiUrl = `${environment.apiUrl}/subscriptions`;
-  private readonly userId = 1;
+
+  private get userId(): number {
+    return this.authService.currentUser()?.id ?? 1;
+  }
 
   readonly subscriptionId = signal<number | null>(null);
   readonly subscription = signal<UserSubscription>({
@@ -28,7 +33,21 @@ export class SubscriptionsService {
   });
 
   constructor() {
-    this.loadSubscription();
+    effect(() => {
+      const user = this.authService.currentUser();
+      if (user) {
+        this.loadSubscription();
+      } else {
+        this.subscriptionId.set(null);
+        this.subscription.set({
+          planType: 'Free',
+          priceMonthly: 0,
+          currency: 'PEN',
+          renewalDate: '',
+          isCancelled: false,
+        });
+      }
+    });
   }
 
   loadSubscription(): void {
@@ -39,6 +58,15 @@ export class SubscriptionsService {
         if (res) {
           this.subscriptionId.set(res.id);
           this.subscription.set(this.mapSubscription(res));
+        } else {
+          this.subscriptionId.set(null);
+          this.subscription.set({
+            planType: 'Free',
+            priceMonthly: 0,
+            currency: 'PEN',
+            renewalDate: '',
+            isCancelled: false,
+          });
         }
       });
   }
@@ -94,6 +122,8 @@ export class SubscriptionsService {
     };
     const pm = dto.paymentMethod ?? dto;
     const lastFour = pm.lastFour ?? pm.cardLastFour;
+    const user = this.authService.currentUser();
+    const holderName = user ? `${user.firstName} ${user.lastName}` : 'Valeria Rios';
 
     return {
       planType: planLabels[dto.planType] ?? 'Familiar Premium',
@@ -104,7 +134,7 @@ export class SubscriptionsService {
       cancelEffectiveDate: dto.cancelEffectiveDate,
       savedCard: lastFour
         ? {
-            holderName: 'Valeria Rios',
+            holderName,
             billingAddress: 'Lima, Peru',
             cardNumber: `************${lastFour}`,
             expDate: `${String(pm.expirationMonth ?? pm.cardExpMonth ?? 12).padStart(2, '0')}/${String(

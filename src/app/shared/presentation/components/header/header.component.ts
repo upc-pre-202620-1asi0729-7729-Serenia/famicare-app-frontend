@@ -2,6 +2,7 @@ import { Component, EventEmitter, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IconComponent } from '../icon/icon.component';
 import { I18nService } from '../../../services/i18n.service';
+import { AuthService } from '../../../../iam/application/auth.service';
 
 @Component({
   selector: 'app-header',
@@ -31,9 +32,15 @@ import { I18nService } from '../../../services/i18n.service';
         <app-icon name="bell"></app-icon><i>2</i>
       </button>
       <div class="user-profile">
-        <div class="avatar">VR</div>
+        <div class="avatar">
+          {{ auth.currentUser()?.firstName?.slice(0, 1) ?? 'F'
+          }}{{ auth.currentUser()?.lastName?.slice(0, 1) ?? 'C' }}
+        </div>
         <div>
-          <strong>Valeria Ríos</strong>
+          <strong>
+            {{ auth.currentUser()?.firstName ?? 'Cuidador' }}
+            {{ auth.currentUser()?.lastName ?? '' }}
+          </strong>
           <small>{{ i18n.t('header.role') }}</small>
         </div>
       </div>
@@ -43,4 +50,5 @@ import { I18nService } from '../../../services/i18n.service';
 export class HeaderComponent {
   @Output() openMenu = new EventEmitter<void>();
   i18n = inject(I18nService);
+  auth = inject(AuthService);
 }
