@@ -1,13 +1,17 @@
 import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { LeafletMapComponent } from '../../components/leaflet-map/leaflet-map.component';
+import { IconComponent } from '../../../../shared/presentation/components/icon/icon.component';
 import { MonitoringStore } from '../../../application/monitoring.store';
+import { DevicesService } from '../../../../devices/application/devices.service';
+import { ElderlyProfileStore } from '../../../../care-network/application/elderly-profile.store';
 import { I18nService } from '../../../../shared/services/i18n.service';
 
 @Component({
   selector: 'app-location-view',
   standalone: true,
-  imports: [CommonModule, LeafletMapComponent],
+  imports: [CommonModule, RouterLink, LeafletMapComponent, IconComponent],
   template: `
     <div class="content">
       <div class="page-heading inner">
@@ -24,21 +28,32 @@ import { I18nService } from '../../../../shared/services/i18n.service';
             }}
           </p>
         </div>
-        <button class="primary-btn" (click)="toggleHistory()">
-          {{ isHistory() ? i18n.t('location.btnReturn') : i18n.t('location.btnHistory') }}
-        </button>
+        @if (devicesService.currentDevice()) {
+          <button class="primary-btn" (click)="toggleHistory()">
+            {{ isHistory() ? i18n.t('location.btnReturn') : i18n.t('location.btnHistory') }}
+          </button>
+        }
       </div>
 
-      @if (!isHistory()) {
+      @if (!devicesService.currentDevice()) {
+        <section class="card locked-location" routerLink="/devices">
+          <div class="lock-icon"><app-icon [name]="'watch'" [size]="32"></app-icon></div>
+          <h2>{{ i18n.t('location.unlockDeviceTitle') }}</h2>
+          <p>{{ i18n.t('location.unlockDeviceSubtitle') }}</p>
+          <button type="button" class="primary-btn">
+            {{ i18n.t('location.unlockDeviceBtn') }}
+          </button>
+        </section>
+      } @else if (!isHistory()) {
         <div class="full-map-card">
           <app-leaflet-map [large]="true"></app-leaflet-map>
 
           <div class="floating-person">
-            <div class="avatar elder">EM</div>
+            <div class="avatar elder">{{ elderlyStore.elderInitials() }}</div>
             <div>
               <small>{{ i18n.t('location.currentTag') }}</small>
-              <strong>Elena Martínez</strong>
-              <span>Av. José Pardo 500 · {{ i18n.t('location.precision') }} 8 m</span>
+              <strong>{{ elderlyStore.assignedElder()?.fullName ?? 'Adulto mayor' }}</strong>
+              <span>{{ i18n.t('location.precision') }} 8 m</span>
             </div>
             <span class="status-pill safe">{{ i18n.t('location.inSafeZone') }}</span>
           </div>
@@ -78,10 +93,46 @@ import { I18nService } from '../../../../shared/services/i18n.service';
       }
     </div>
   `,
+  styles: [
+    `
+      .locked-location {
+        min-height: 360px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 10px;
+        padding: 40px 24px;
+        cursor: pointer;
+      }
+      .locked-location h2 {
+        margin: 6px 0 0;
+        font-size: 20px;
+      }
+      .locked-location p {
+        margin: 0 0 10px;
+        max-width: 440px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .lock-icon {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        background: rgba(47, 125, 50, 0.12);
+        color: #2f7d32;
+        display: grid;
+        place-items: center;
+      }
+    `,
+  ],
 })
 export class LocationViewComponent implements OnInit, OnDestroy {
   i18n = inject(I18nService);
   store = inject(MonitoringStore);
+  devicesService = inject(DevicesService);
+  elderlyStore = inject(ElderlyProfileStore);
 
   isHistory = signal(false);
   currentTime = signal<string>('10:42 AM');

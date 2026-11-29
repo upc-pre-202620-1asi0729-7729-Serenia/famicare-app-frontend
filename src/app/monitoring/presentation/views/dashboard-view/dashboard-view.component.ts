@@ -1,4 +1,3 @@
-// dashboard-view.component.ts
 import { Component, OnInit, OnDestroy, inject, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -7,6 +6,9 @@ import { LeafletMapComponent } from '../../components/leaflet-map/leaflet-map.co
 import { LocalDbService } from '../../../../core/infrastructure/local-db.service';
 import { AlertsStore } from '../../../../alerts/application/alerts.store';
 import { CareNetworkStore } from '../../../../care-network/application/care-network.store';
+import { ElderlyProfileStore } from '../../../../care-network/application/elderly-profile.store';
+import { DevicesService } from '../../../../devices/application/devices.service';
+import { AuthService } from '../../../../iam/application/auth.service';
 import { I18nService } from '../../../../shared/services/i18n.service';
 
 @Component({
@@ -18,16 +20,24 @@ import { I18nService } from '../../../../shared/services/i18n.service';
       <div class="page-heading">
         <div>
           <p class="eyebrow">{{ i18n.t('dashboard.eyebrow') }}</p>
-          <h1>{{ i18n.t('dashboard.greeting') }}</h1>
+          <h1>
+            {{ i18n.t('dashboard.greeting') }}
+            @if (auth.currentUser()?.firstName; as name) {
+              {{ name }}
+            }
+          </h1>
           <p>
-            {{
-              hasCriticalAlert()
-                ? i18n.t('dashboard.criticalAlertMessage')
-                : i18n.t('dashboard.safeMessage')
-            }}
+            @if (!elderlyStore.assignedElder()) {
+              {{ i18n.t('dashboard.assignSeniorSubtitle') }}
+            } @else if (hasCriticalAlert()) {
+              {{ i18n.t('dashboard.criticalAlertPrefix') }} {{ elderlyStore.elderFirstName() }}.
+            } @else {
+              {{ i18n.t('dashboard.safeMessagePrefix') }} {{ elderlyStore.elderFirstName() }}
+              {{ i18n.t('dashboard.safeMessageSuffix') }}
+            }
           </p>
         </div>
-        <button class="outline-btn">
+        <button class="outline-btn" routerLink="/devices">
           <span class="online-dot"></span>
           {{
             device()?.status === 'CONECTADA'
@@ -37,52 +47,93 @@ import { I18nService } from '../../../../shared/services/i18n.service';
         </button>
       </div>
 
-      <section class="safe-banner">
-        <div class="safe-icon"><app-icon [name]="'shield'" [size]="25"></app-icon></div>
-        <div>
-          <span class="status-pill safe">{{ i18n.t('dashboard.currentStatus') }}</span>
-          <h2>
-            {{
-              currentZone() ? i18n.t('dashboard.elenaSafe') : i18n.t('dashboard.monitoringLocation')
-            }}
-          </h2>
-          <p>
-            {{
-              currentZone()
-                ? i18n.t('dashboard.insideSafeZone') + ' · ' + currentZone()?.name
-                : i18n.t('dashboard.habitualLocation')
-            }}
-          </p>
-        </div>
-        <div class="safe-time">
-          <small>{{ i18n.t('dashboard.lastUpdate') }}</small>
-          <strong>{{ currentTime() }}</strong>
-          <span>{{ device()?.lastSync ?? 'Hace 2 min' }}</span>
-        </div>
-      </section>
+      @if (!elderlyStore.assignedElder()) {
+        <section
+          class="safe-banner onboarding-banner"
+          [routerLink]="['/care-network']"
+          [queryParams]="{ action: 'assign' }"
+        >
+          <div class="safe-icon"><app-icon [name]="'users'" [size]="25"></app-icon></div>
+          <div>
+            <span class="status-pill safe">PASO 1 · CONFIGURACIÓN INICIAL</span>
+            <h2>{{ i18n.t('dashboard.assignSeniorTitle') }}</h2>
+            <p>{{ i18n.t('dashboard.assignSeniorSubtitle') }}</p>
+          </div>
+          <div class="safe-time">
+            <button type="button" class="primary-btn">
+              {{ i18n.t('dashboard.assignSeniorBtn') }}
+            </button>
+          </div>
+        </section>
+      } @else {
+        <section class="safe-banner">
+          <div class="safe-icon"><app-icon [name]="'shield'" [size]="25"></app-icon></div>
+          <div>
+            <span class="status-pill safe">{{ i18n.t('dashboard.currentStatus') }}</span>
+            <h2>
+              {{
+                currentZone()
+                  ? elderlyStore.elderFirstName() + ' ' + i18n.t('dashboard.seniorSafeSuffix')
+                  : i18n.t('dashboard.monitoringLocation')
+              }}
+            </h2>
+            <p>
+              {{
+                currentZone()
+                  ? i18n.t('dashboard.insideSafeZone') + ' · ' + currentZone()?.name
+                  : i18n.t('dashboard.habitualLocation')
+              }}
+            </p>
+          </div>
+          <div class="safe-time">
+            <small>{{ i18n.t('dashboard.lastUpdate') }}</small>
+            <strong>{{ currentTime() }}</strong>
+            <span>{{ device()?.lastSync ?? 'Sin sincronizar' }}</span>
+          </div>
+        </section>
+      }
 
       <div class="dashboard-grid">
         <section class="card location-card">
           <div class="card-head">
             <div>
               <h3>{{ i18n.t('dashboard.currentLocation') }}</h3>
-              <p>{{ i18n.t('dashboard.gpsSignal') }} {{ device()?.gpsSignal ?? 'Alta' }}</p>
+              <p>
+                {{
+                  device()
+                    ? i18n.t('dashboard.gpsSignal') + ' ' + device()?.gpsSignal
+                    : i18n.t('dashboard.deviceDisconnected')
+                }}
+              </p>
             </div>
-            <button class="text-btn" routerLink="/monitoring/location">
-              {{ i18n.t('dashboard.seeMap') }} <app-icon [name]="'arrow'" [size]="16"></app-icon>
-            </button>
+            @if (device()) {
+              <button class="text-btn" routerLink="/monitoring/location">
+                {{ i18n.t('dashboard.seeMap') }} <app-icon [name]="'arrow'" [size]="16"></app-icon>
+              </button>
+            }
           </div>
 
-          <app-leaflet-map></app-leaflet-map>
+          @if (device()) {
+            <app-leaflet-map></app-leaflet-map>
 
-          @if (currentZone(); as zone) {
-            <div class="place-row">
-              <div class="place-icon"><app-icon [name]="zone.iconType"></app-icon></div>
-              <div>
-                <strong>{{ zone.name }}</strong>
-                <span>{{ zone.address }}</span>
+            @if (currentZone(); as zone) {
+              <div class="place-row">
+                <div class="place-icon"><app-icon [name]="zone.iconType"></app-icon></div>
+                <div>
+                  <strong>{{ zone.name }}</strong>
+                  <span>{{ zone.address }}</span>
+                </div>
+                <span class="status-pill safe">{{ i18n.t('dashboard.safeZonePill') }}</span>
               </div>
-              <span class="status-pill safe">{{ i18n.t('dashboard.safeZonePill') }}</span>
+            }
+          } @else {
+            <div class="locked-feature" routerLink="/devices">
+              <div class="lock-badge"><app-icon [name]="'watch'" [size]="28"></app-icon></div>
+              <h4>{{ i18n.t('location.unlockDeviceTitle') }}</h4>
+              <p>{{ i18n.t('location.unlockDeviceSubtitle') }}</p>
+              <button type="button" class="primary-btn">
+                {{ i18n.t('location.unlockDeviceBtn') }}
+              </button>
             </div>
           }
         </section>
@@ -99,15 +150,18 @@ import { I18nService } from '../../../../shared/services/i18n.service';
             <div class="metrics">
               <div>
                 <span class="metric-icon mint"><app-icon [name]="'steps'"></app-icon></span>
-                <strong>3.842</strong><small>{{ i18n.t('dashboard.stepsToday') }}</small>
+                <strong>{{ device() ? '3.842' : '0' }}</strong>
+                <small>{{ i18n.t('dashboard.stepsToday') }}</small>
               </div>
               <div>
                 <span class="metric-icon peach"><app-icon [name]="'battery'"></app-icon></span>
-                <strong>{{ device()?.battery ?? 78 }}%</strong>
+                <strong>{{ device()?.battery ?? 0 }}%</strong>
                 <small>{{ i18n.t('dashboard.battery') }}</small>
               </div>
             </div>
-            <div class="progress"><span style="width: 62%;"></span></div>
+            <div class="progress">
+              <span [style.width]="device() ? '62%' : '0%'"></span>
+            </div>
             <p class="goal">{{ i18n.t('dashboard.goalText') }}</p>
           </div>
 
@@ -181,16 +235,55 @@ import { I18nService } from '../../../../shared/services/i18n.service';
         font-size: 13px;
         padding: 12px 0;
       }
+      .onboarding-banner {
+        cursor: pointer;
+      }
+      .locked-feature {
+        min-height: 260px;
+        border: 1.5px dashed color-mix(in srgb, var(--muted) 35%, transparent);
+        border-radius: 14px;
+        background: color-mix(in srgb, var(--muted) 8%, transparent);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 28px 20px;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .locked-feature h4 {
+        margin: 4px 0 0;
+        font-size: 16px;
+      }
+      .locked-feature p {
+        margin: 0 0 8px;
+        max-width: 380px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .lock-badge {
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        background: rgba(47, 125, 50, 0.12);
+        color: #2f7d32;
+        display: grid;
+        place-items: center;
+      }
     `,
   ],
 })
 export class DashboardViewComponent implements OnInit, OnDestroy {
   i18n = inject(I18nService);
+  auth = inject(AuthService);
+  elderlyStore = inject(ElderlyProfileStore);
+  devicesService = inject(DevicesService);
   private db = inject(LocalDbService);
   private alertsStore = inject(AlertsStore);
   careNetworkStore = inject(CareNetworkStore);
 
-  readonly device = this.db.currentDevice;
+  readonly device = this.devicesService.currentDevice;
   readonly currentZone = computed(() => this.db.safeZones().find((z) => z.isActive) ?? null);
 
   readonly recentAlert = computed(() => {
