@@ -4,7 +4,8 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { IconComponent, IconName } from '../icon/icon.component';
 import { I18nService } from '../../../services/i18n.service';
 import { ThemeService } from '../../../services/theme.service';
-import { LocalDbService } from '../../../../core/infrastructure/local-db.service';
+import { AuthService } from '../../../../iam/application/auth.service';
+import { SubscriptionsService } from '../../../../account/application/subscriptions.service';
 
 interface NavItem {
   key: string;
@@ -73,14 +74,22 @@ interface NavItem {
         </div>
       </div>
 
-      <div class="aside-profile">
+      <div
+        class="aside-profile"
+        style="cursor: pointer;"
+        title="Cerrar sesión"
+        (click)="auth.logout()"
+      >
         <div class="avatar">
-          {{ db.currentUser()?.firstName?.slice(0, 1)
-          }}{{ db.currentUser()?.lastName?.slice(0, 1) }}
+          {{ auth.currentUser()?.firstName?.slice(0, 1) ?? 'F'
+          }}{{ auth.currentUser()?.lastName?.slice(0, 1) ?? 'C' }}
         </div>
         <div>
-          <strong>{{ db.currentUser()?.firstName }} {{ db.currentUser()?.lastName }}</strong>
-          <span>Plan {{ db.currentUser()?.subscription?.planType }}</span>
+          <strong>
+            {{ auth.currentUser()?.firstName ?? 'Usuario' }}
+            {{ auth.currentUser()?.lastName ?? '' }}
+          </strong>
+          <span>Plan {{ subService.subscription().planType }} · Salir</span>
         </div>
         <app-icon name="arrow" [size]="16"></app-icon>
       </div>
@@ -97,7 +106,8 @@ export class SidebarComponent {
 
   i18n = inject(I18nService);
   theme = inject(ThemeService);
-  db = inject(LocalDbService);
+  auth = inject(AuthService);
+  subService = inject(SubscriptionsService);
 
   navItems: NavItem[] = [
     { key: 'nav.home', route: '/', icon: 'home' },
