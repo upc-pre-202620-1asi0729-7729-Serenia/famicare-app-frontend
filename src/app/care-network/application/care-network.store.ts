@@ -1,8 +1,10 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { catchError, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Caregiver } from '../domain/model/caregiver.entity';
+import { ElderlyProfileStore } from './elderly-profile.store';
+import { AuthService } from '../../iam/application/auth.service';
 
 interface BackendCaregiverResource {
   id: number;
@@ -21,27 +23,71 @@ interface BackendCaregiverResource {
 @Injectable({ providedIn: 'root' })
 export class CareNetworkStore {
   private http = inject(HttpClient);
+  private elderlyStore = inject(ElderlyProfileStore);
+  private authService = inject(AuthService);
   private readonly apiUrl = `${environment.apiUrl}/care-network`;
-  private readonly elderlyProfileId = 1;
 
   readonly caregivers = signal<Caregiver[]>([]);
   readonly isInviteModalOpen = signal(false);
   readonly errorMessage = signal<string | null>(null);
 
   constructor() {
-    this.loadCaregivers();
+    effect(
+      () => {
+        const profileId = this.elderlyStore.elderlyProfileId();
+        if (profileId) {
+          this.loadCaregivers(profileId);
+        } else {
+          this.caregivers.set([]);
+        }
+      },
+      { allowSignalWrites: true },
+    );
   }
 
-  loadCaregivers(): void {
+  loadCaregivers(profileId = this.elderlyStore.elderlyProfileId()): void {
+    if (!profileId) {
+      this.caregivers.set([]);
+      return;
+    }
     this.http
-      .get<BackendCaregiverResource[]>(`${this.apiUrl}?elderlyProfileId=${this.elderlyProfileId}`)
+      .get<BackendCaregiverResource[]>(`${this.apiUrl}?elderlyProfileId=${profileId}`)
       .pipe(catchError(() => of([])))
       .subscribe((items) => {
         this.caregivers.set(items.map((item) => this.mapToEntity(item)));
       });
   }
 
+  registerPrimaryCaregiver(profileId: number): void {
+    const user = this.authService.currentUser();
+    if (!user) return;
+
+    const payload = {
+      elderlyProfileId: profileId,
+      fullName: `${user.firstName} ${user.lastName}`.trim(),
+      email: user.email,
+      role: 'ADMINISTRATOR',
+      relationshipLabel: 'Cuidador principal · Control total',
+      schedule: 'Todos los días',
+    };
+
+    this.http
+      .post<BackendCaregiverResource>(`${this.apiUrl}/invite`, payload)
+      .pipe(catchError(() => of(null)))
+      .subscribe((created) => {
+        if (created) {
+          this.caregivers.set([this.mapToEntity(created)]);
+        }
+      });
+  }
+
   invite(data: { fullName: string; email: string; relationship: string; role: string }): void {
+    const profileId = this.elderlyStore.elderlyProfileId();
+    if (!profileId) {
+      this.errorMessage.set('Primero debes asignar un adulto mayor.');
+      return;
+    }
+
     const derivedName =
       data.fullName.trim() ||
       data.email
@@ -50,7 +96,7 @@ export class CareNetworkStore {
         .replace(/\b\w/g, (c) => c.toUpperCase());
 
     const payload = {
-      elderlyProfileId: this.elderlyProfileId,
+      elderlyProfileId: profileId,
       fullName: derivedName,
       email: data.email.trim(),
       role: data.role === 'Control total' ? 'ADMINISTRATOR' : 'COLLABORATOR',

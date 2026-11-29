@@ -1,8 +1,10 @@
 import { Component, EventEmitter, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
 import { IconComponent } from '../icon/icon.component';
 import { I18nService } from '../../../services/i18n.service';
 import { AuthService } from '../../../../iam/application/auth.service';
+import { ElderlyProfileStore } from '../../../../care-network/application/elderly-profile.store';
 
 @Component({
   selector: 'app-header',
@@ -20,14 +22,31 @@ import { AuthService } from '../../../../iam/application/auth.service';
       <div class="mobile-logo">
         <div class="logo-mark"><app-icon name="pulse" [size]="20"></app-icon></div>
       </div>
-      <div class="profile-select">
-        <div class="avatar elder">EM</div>
-        <div>
-          <small>{{ i18n.t('header.caringFor') }}</small>
-          <strong>Elena Martínez</strong>
+
+      @if (elderlyStore.assignedElder(); as elder) {
+        <div class="profile-select" (click)="goToCareNetwork()" style="cursor: pointer;">
+          <div class="avatar elder">{{ elderlyStore.elderInitials() }}</div>
+          <div>
+            <small>{{ i18n.t('header.caringFor') }}</small>
+            <strong>{{ elder.fullName }}</strong>
+          </div>
+          <span class="chevron">⌄</span>
         </div>
-        <span class="chevron">⌄</span>
-      </div>
+      } @else {
+        <div
+          class="profile-select"
+          (click)="goToAssignElder()"
+          style="cursor: pointer;"
+          [title]="i18n.t('header.assignSeniorCta')"
+        >
+          <div class="avatar elder">+</div>
+          <div>
+            <small>{{ i18n.t('header.caringFor') }}</small>
+            <strong>{{ i18n.t('header.assignSeniorCta') }}</strong>
+          </div>
+        </div>
+      }
+
       <button class="notification" [attr.aria-label]="i18n.t('header.notifications')">
         <app-icon name="bell"></app-icon><i>2</i>
       </button>
@@ -49,6 +68,16 @@ import { AuthService } from '../../../../iam/application/auth.service';
 })
 export class HeaderComponent {
   @Output() openMenu = new EventEmitter<void>();
+  private router = inject(Router);
   i18n = inject(I18nService);
   auth = inject(AuthService);
+  elderlyStore = inject(ElderlyProfileStore);
+
+  goToCareNetwork(): void {
+    this.router.navigate(['/care-network']);
+  }
+
+  goToAssignElder(): void {
+    this.router.navigate(['/care-network'], { queryParams: { action: 'assign' } });
+  }
 }

@@ -1,34 +1,59 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, map, of, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { DeviceConfig } from '../../core/infrastructure/local-db.service';
+import { ElderlyProfileStore } from '../../care-network/application/elderly-profile.store';
 
 @Injectable({ providedIn: 'root' })
 export class DevicesService {
   private http = inject(HttpClient);
+  private elderlyStore = inject(ElderlyProfileStore);
   private readonly apiUrl = `${environment.apiUrl}/devices`;
-  private readonly elderlyProfileId = 1;
 
   readonly currentDevice = signal<DeviceConfig | null>(null);
 
   constructor() {
-    this.loadDevices();
+    effect(
+      () => {
+        const profileId = this.elderlyStore.elderlyProfileId();
+        if (profileId) {
+          this.loadDevices(profileId);
+        } else {
+          this.currentDevice.set(null);
+        }
+      },
+      { allowSignalWrites: true },
+    );
   }
 
-  loadDevices(): void {
+  loadDevices(profileId = this.elderlyStore.elderlyProfileId()): void {
+    if (!profileId) {
+      this.currentDevice.set(null);
+      return;
+    }
+
     this.http
-      .get<any[]>(`${this.apiUrl}?elderlyProfileId=${this.elderlyProfileId}`)
+      .get<any[]>(`${this.apiUrl}?elderlyProfileId=${profileId}`)
       .pipe(catchError(() => of([])))
       .subscribe((devices) => {
         if (devices.length > 0) {
           this.currentDevice.set(this.mapDevice(devices[devices.length - 1]));
+        } else {
+          this.currentDevice.set(null);
         }
       });
   }
 
   pairDevice(pairingCode: string): Observable<DeviceConfig> {
-    const pairPayload = { pairingCode, elderlyProfileId: this.elderlyProfileId };
+    const profileId = this.elderlyStore.elderlyProfileId();
+    if (!profileId) {
+      return throwError(
+        () => new Error('Primero asigna un adulto mayor antes de vincular un dispositivo.'),
+      );
+    }
+
+    const pairPayload = { pairingCode, elderlyProfileId: profileId };
 
     return this.http.post<any>(`${this.apiUrl}/pair`, pairPayload).pipe(
       catchError((err) => {
