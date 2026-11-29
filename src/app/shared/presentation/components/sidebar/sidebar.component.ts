@@ -1,7 +1,8 @@
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Input, Output, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { IconComponent, IconName } from '../icon/icon.component';
+import { EditProfileModalComponent } from '../../../../iam/presentation/components/edit-profile-modal/edit-profile-modal.component';
 import { I18nService } from '../../../services/i18n.service';
 import { ThemeService } from '../../../services/theme.service';
 import { AuthService } from '../../../../iam/application/auth.service';
@@ -17,7 +18,7 @@ interface NavItem {
 @Component({
   selector: 'app-sidebar',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive, IconComponent],
+  imports: [CommonModule, RouterLink, RouterLinkActive, IconComponent, EditProfileModalComponent],
   template: `
     <aside [class.open]="isOpen">
       <div class="aside-top">
@@ -74,40 +75,129 @@ interface NavItem {
         </div>
       </div>
 
-      <div
-        class="aside-profile"
-        style="cursor: pointer;"
-        title="Cerrar sesión"
-        (click)="auth.logout()"
-      >
-        <div class="avatar">
-          {{ auth.currentUser()?.firstName?.slice(0, 1) ?? 'F'
-          }}{{ auth.currentUser()?.lastName?.slice(0, 1) ?? 'C' }}
+      <div class="profile-menu-wrapper">
+        @if (isProfileMenuOpen()) {
+          <div class="profile-dropdown" role="menu">
+            <button type="button" class="dropdown-item" (click)="handleEditProfile()">
+              <app-icon name="user" [size]="16"></app-icon>
+              <span>Editar perfil</span>
+            </button>
+
+            <button type="button" class="dropdown-item" (click)="navigateTo('/account')">
+              <app-icon name="shield" [size]="16"></app-icon>
+              <span>{{ i18n.t('nav.account') }}</span>
+            </button>
+
+            <button type="button" class="dropdown-item" (click)="navigateTo('/help')">
+              <app-icon name="help" [size]="16"></app-icon>
+              <span>{{ i18n.t('nav.help') }}</span>
+            </button>
+
+            <div class="dropdown-divider"></div>
+
+            <button type="button" class="dropdown-item danger" (click)="handleLogout()">
+              <app-icon name="close" [size]="16"></app-icon>
+              <span>Cerrar sesión</span>
+            </button>
+          </div>
+        }
+
+        <div class="aside-profile" style="cursor: pointer;" (click)="toggleProfileMenu($event)">
+          <div class="avatar">
+            {{ auth.currentUser()?.firstName?.slice(0, 1) ?? 'F'
+            }}{{ auth.currentUser()?.lastName?.slice(0, 1) ?? 'C' }}
+          </div>
+          <div>
+            <strong>
+              {{ auth.currentUser()?.firstName ?? 'Usuario' }}
+              {{ auth.currentUser()?.lastName ?? '' }}
+            </strong>
+            <span>Plan {{ subService.subscription().planType }}</span>
+          </div>
+          <app-icon
+            name="arrow"
+            [size]="16"
+            [style.transform]="isProfileMenuOpen() ? 'rotate(-90deg)' : 'rotate(0deg)'"
+            style="transition: transform 0.2s ease;"
+          ></app-icon>
         </div>
-        <div>
-          <strong>
-            {{ auth.currentUser()?.firstName ?? 'Usuario' }}
-            {{ auth.currentUser()?.lastName ?? '' }}
-          </strong>
-          <span>Plan {{ subService.subscription().planType }} · Salir</span>
-        </div>
-        <app-icon name="arrow" [size]="16"></app-icon>
       </div>
     </aside>
 
     @if (isOpen) {
       <div class="menu-overlay" (click)="closeSidebar.emit()"></div>
     }
+
+    @if (auth.isEditProfileOpen()) {
+      <app-edit-profile-modal></app-edit-profile-modal>
+    }
   `,
+  styles: [
+    `
+      .profile-menu-wrapper {
+        position: relative;
+      }
+      .profile-dropdown {
+        position: absolute;
+        bottom: calc(100% + 8px);
+        left: 0;
+        right: 0;
+        background: #143328;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 14px;
+        padding: 6px;
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        z-index: 50;
+      }
+      .dropdown-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 10px 12px;
+        border: none;
+        border-radius: 10px;
+        background: transparent;
+        color: #eef5f1;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 500;
+        text-align: left;
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+      .dropdown-item:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
+      .dropdown-item.danger {
+        color: #fca5a5;
+      }
+      .dropdown-item.danger:hover {
+        background: rgba(239, 68, 68, 0.16);
+      }
+      .dropdown-divider {
+        height: 1px;
+        background: rgba(255, 255, 255, 0.1);
+        margin: 4px 6px;
+      }
+    `,
+  ],
 })
 export class SidebarComponent {
   @Input() isOpen = false;
   @Output() closeSidebar = new EventEmitter<void>();
 
+  private router = inject(Router);
+  private elementRef = inject(ElementRef);
   i18n = inject(I18nService);
   theme = inject(ThemeService);
   auth = inject(AuthService);
   subService = inject(SubscriptionsService);
+
+  isProfileMenuOpen = signal(false);
 
   navItems: NavItem[] = [
     { key: 'nav.home', route: '/', icon: 'home' },
@@ -117,7 +207,36 @@ export class SidebarComponent {
     { key: 'nav.network', route: '/care-network', icon: 'users' },
     { key: 'nav.activity', route: '/activity', icon: 'pulse' },
     { key: 'nav.devices', route: '/devices', icon: 'watch' },
-    { key: 'nav.account', route: '/account', icon: 'user' },
-    { key: 'nav.help', route: '/help', icon: 'help' },
   ];
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const wrapper = this.elementRef.nativeElement.querySelector('.profile-menu-wrapper');
+    if (wrapper && !wrapper.contains(event.target as Node)) {
+      this.isProfileMenuOpen.set(false);
+    }
+  }
+
+  toggleProfileMenu(event: MouseEvent): void {
+    event.stopPropagation();
+    this.isProfileMenuOpen.update((v) => !v);
+  }
+
+  handleEditProfile(): void {
+    this.isProfileMenuOpen.set(false);
+    this.closeSidebar.emit();
+    this.auth.openEditProfile();
+  }
+
+  navigateTo(route: string): void {
+    this.isProfileMenuOpen.set(false);
+    this.closeSidebar.emit();
+    this.router.navigate([route]);
+  }
+
+  handleLogout(): void {
+    this.isProfileMenuOpen.set(false);
+    this.closeSidebar.emit();
+    this.auth.logout();
+  }
 }
