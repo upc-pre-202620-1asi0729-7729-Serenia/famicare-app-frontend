@@ -79,11 +79,17 @@ import { CreateElderlyProfilePayload } from '../../../application/elderly-profil
       .modal-box {
         width: 100%;
         max-width: 440px;
-        background: var(--surface, #ffffff);
-        color: var(--text, #14211b);
+        background: #ffffff;
+        color: #14211b;
         border-radius: 16px;
         padding: 26px;
         box-shadow: 0 20px 45px rgba(0, 0, 0, 0.22);
+      }
+      :host-context(.dark) .modal-box,
+      :host-context([data-theme='dark']) .modal-box {
+        background: #16241e;
+        color: #eef5f1;
+        border: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
       }
       .modal-box h2 {
         margin: 4px 0 6px;
@@ -110,8 +116,8 @@ import { CreateElderlyProfilePayload } from '../../../application/elderly-profil
       textarea {
         padding: 10px 12px;
         border-radius: 10px;
-        border: 1px solid var(--border, #d5ddd8);
-        background: var(--bg, #f8faf9);
+        border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent);
+        background: color-mix(in srgb, var(--muted) 7%, transparent);
         color: inherit;
         font-family: inherit;
         font-size: 14px;

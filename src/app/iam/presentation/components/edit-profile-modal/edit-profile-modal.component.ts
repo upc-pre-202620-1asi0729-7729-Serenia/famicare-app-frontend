@@ -87,11 +87,17 @@ import { AuthService } from '../../../application/auth.service';
       .profile-modal-box {
         width: 100%;
         max-width: 460px;
-        background: var(--card, #ffffff);
-        color: var(--text, #14211b);
+        background: #ffffff;
+        color: #14211b;
         border-radius: 16px;
         padding: 26px;
         box-shadow: 0 20px 45px rgba(0, 0, 0, 0.24);
+      }
+      :host-context(.dark) .profile-modal-box,
+      :host-context([data-theme='dark']) .profile-modal-box {
+        background: #16241e;
+        color: #eef5f1;
+        border: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
       }
       .profile-modal-box h2 {
         margin: 4px 0 6px;
