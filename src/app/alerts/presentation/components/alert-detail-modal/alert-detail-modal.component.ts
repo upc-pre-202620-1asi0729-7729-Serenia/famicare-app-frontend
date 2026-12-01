@@ -1,13 +1,13 @@
 import { Component, EventEmitter, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IconComponent } from '../../../../shared/presentation/components/icon/icon.component';
-import { MapVisualComponent } from '../../../../shared/presentation/components/map-visual/map-visual.component';
+import { LeafletMapComponent } from '../../../../monitoring/presentation/components/leaflet-map/leaflet-map.component';
 import { AlertsStore } from '../../../application/alerts.store';
 
 @Component({
   selector: 'app-alert-detail-modal',
   standalone: true,
-  imports: [CommonModule, IconComponent, MapVisualComponent],
+  imports: [CommonModule, IconComponent, LeafletMapComponent],
   template: `
     @if (store.selectedAlert(); as alert) {
       <div class="modal-backdrop" (mousedown)="close.emit()">
@@ -22,7 +22,9 @@ import { AlertsStore } from '../../../application/alerts.store';
           <h2>{{ alert.title }}</h2>
           <p class="modal-sub">{{ alert.description }} · {{ alert.timestamp }}</p>
 
-          <app-map-visual></app-map-visual>
+          <div class="alert-map-wrapper">
+            <app-leaflet-map></app-leaflet-map>
+          </div>
 
           <div class="action-log">
             <h3>Registro de acciones</h3>
@@ -48,6 +50,13 @@ import { AlertsStore } from '../../../application/alerts.store';
       </div>
     }
   `,
+  styles: [
+    `
+      .alert-map-wrapper {
+        margin: 14px 0;
+      }
+    `,
+  ],
 })
 export class AlertDetailModalComponent {
   @Output() close = new EventEmitter<void>();

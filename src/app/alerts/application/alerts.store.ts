@@ -1,8 +1,9 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { catchError, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { AlertEvent } from '../domain/model/alert.entity';
+import { AlertCategory, AlertEvent } from '../domain/model/alert.entity';
+import { ElderlyProfileStore } from '../../care-network/application/elderly-profile.store';
 
 interface BackendAlertResource {
   id: number;
@@ -20,15 +21,22 @@ interface BackendAlertResource {
 @Injectable({ providedIn: 'root' })
 export class AlertsStore {
   private http = inject(HttpClient);
+  private elderlyStore = inject(ElderlyProfileStore);
   private readonly apiUrl = `${environment.apiUrl}/alerts`;
-  private readonly elderlyProfileId = 1;
 
   readonly filter = signal<string>('Todas');
   readonly selectedAlert = signal<AlertEvent | null>(null);
   readonly alerts = signal<AlertEvent[]>([]);
 
   constructor() {
-    this.loadAlerts();
+    effect(() => {
+      const elder = this.elderlyStore.assignedElder();
+      if (elder?.id) {
+        this.loadAlerts(elder.id);
+      } else {
+        this.alerts.set([]);
+      }
+    });
   }
 
   readonly pendingAlertsCount = computed(() => {
@@ -38,17 +46,21 @@ export class AlertsStore {
   readonly filteredAlerts = computed(() => {
     const f = this.filter();
     if (f === 'Todas') return this.alerts();
-    if (f === 'Emergencias SOS' || f === 'Salida de zona') {
-      return this.alerts().filter((a) => a.type === 'critical');
-    }
-    if (f === 'Batería baja') return this.alerts().filter((a) => a.type === 'warning');
-    if (f === 'Inactividad') return this.alerts().filter((a) => a.type === 'neutral');
+    if (f === 'Emergencias SOS') return this.alerts().filter((a) => a.category === 'sos');
+    if (f === 'Salida de zona') return this.alerts().filter((a) => a.category === 'zone');
+    if (f === 'Batería baja') return this.alerts().filter((a) => a.category === 'battery');
+    if (f === 'Inactividad') return this.alerts().filter((a) => a.category === 'inactivity');
     return this.alerts();
   });
 
-  loadAlerts(): void {
+  loadAlerts(elderlyProfileId = this.elderlyStore.assignedElder()?.id): void {
+    if (!elderlyProfileId) {
+      this.alerts.set([]);
+      return;
+    }
+
     this.http
-      .get<BackendAlertResource[]>(`${this.apiUrl}?elderlyProfileId=${this.elderlyProfileId}`)
+      .get<BackendAlertResource[]>(`${this.apiUrl}?elderlyProfileId=${elderlyProfileId}`)
       .pipe(catchError(() => of([])))
       .subscribe((items) => {
         this.alerts.set(items.map((item) => this.mapToEntity(item)));
@@ -103,11 +115,38 @@ export class AlertsStore {
     return {
       id: String(dto.id),
       type: typeMap[dto.type] ?? 'neutral',
+      category: this.resolveCategory(dto),
       title: dto.title,
       description: dto.description,
       timestamp: this.formatTimestamp(dto.createdAt),
       status: statusMap[dto.status] ?? 'Pendiente',
     };
+  }
+
+  private resolveCategory(dto: BackendAlertResource): AlertCategory {
+    const raw = `${dto.category ?? ''} ${dto.title ?? ''}`.toLowerCase();
+
+    if (raw.includes('zone') || raw.includes('zona') || raw.includes('geofence')) {
+      return 'zone';
+    }
+    if (raw.includes('batter') || raw.includes('bater')) {
+      return 'battery';
+    }
+    if (raw.includes('inactiv')) {
+      return 'inactivity';
+    }
+    if (
+      raw.includes('sos') ||
+      raw.includes('panic') ||
+      raw.includes('pánico') ||
+      raw.includes('emerg')
+    ) {
+      return 'sos';
+    }
+
+    if (dto.type === 'CRITICAL') return 'sos';
+    if (dto.type === 'WARNING') return 'battery';
+    return 'inactivity';
   }
 
   private formatTimestamp(iso: string): string {

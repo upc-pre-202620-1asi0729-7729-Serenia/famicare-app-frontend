@@ -31,7 +31,15 @@ import { I18nService } from '../../../../shared/services/i18n.service';
         @for (alert of store.filteredAlerts(); track alert.id) {
           <div class="alert-row">
             <span [class]="'event-icon ' + alert.type">
-              <app-icon [name]="alert.type === 'warning' ? 'battery' : 'bell'"></app-icon>
+              <app-icon
+                [name]="
+                  alert.category === 'battery'
+                    ? 'battery'
+                    : alert.category === 'zone'
+                      ? 'pin'
+                      : 'bell'
+                "
+              ></app-icon>
             </span>
             <div>
               <strong>{{ alert.title }}</strong>

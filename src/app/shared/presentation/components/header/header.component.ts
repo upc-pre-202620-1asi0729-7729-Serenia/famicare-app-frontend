@@ -5,6 +5,7 @@ import { IconComponent } from '../icon/icon.component';
 import { I18nService } from '../../../services/i18n.service';
 import { AuthService } from '../../../../iam/application/auth.service';
 import { ElderlyProfileStore } from '../../../../care-network/application/elderly-profile.store';
+import { AlertsStore } from '../../../../alerts/application/alerts.store';
 
 @Component({
   selector: 'app-header',
@@ -47,8 +48,15 @@ import { ElderlyProfileStore } from '../../../../care-network/application/elderl
         </div>
       }
 
-      <button class="notification" [attr.aria-label]="i18n.t('header.notifications')">
-        <app-icon name="bell"></app-icon><i>2</i>
+      <button
+        class="notification"
+        (click)="goToAlerts()"
+        [attr.aria-label]="i18n.t('header.notifications')"
+      >
+        <app-icon name="bell"></app-icon>
+        @if (alertsStore.pendingAlertsCount() > 0) {
+          <i>{{ alertsStore.pendingAlertsCount() }}</i>
+        }
       </button>
       <div class="user-profile">
         <div class="avatar">
@@ -72,6 +80,11 @@ export class HeaderComponent {
   i18n = inject(I18nService);
   auth = inject(AuthService);
   elderlyStore = inject(ElderlyProfileStore);
+  alertsStore = inject(AlertsStore);
+
+  goToAlerts(): void {
+    this.router.navigate(['/alerts']);
+  }
 
   goToCareNetwork(): void {
     this.router.navigate(['/care-network']);
