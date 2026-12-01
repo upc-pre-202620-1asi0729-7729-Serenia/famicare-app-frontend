@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { IconComponent } from '../../../../shared/presentation/components/icon/icon.component';
 import { LeafletMapComponent } from '../../../../monitoring/presentation/components/leaflet-map/leaflet-map.component';
 import { AlertsStore } from '../../../application/alerts.store';
+import { I18nService } from '../../../../shared/services/i18n.service';
 
 @Component({
   selector: 'app-alert-detail-modal',
@@ -17,7 +18,11 @@ import { AlertsStore } from '../../../application/alerts.store';
           </button>
 
           <p class="eyebrow">
-            {{ alert.type === 'critical' ? 'EVENTO CRÍTICO' : 'ADVERTENCIA' }}
+            {{
+              alert.type === 'critical'
+                ? i18n.t('alerts.modal.critical')
+                : i18n.t('alerts.modal.warning')
+            }}
           </p>
           <h2>{{ alert.title }}</h2>
           <p class="modal-sub">{{ alert.description }} · {{ alert.timestamp }}</p>
@@ -27,24 +32,37 @@ import { AlertsStore } from '../../../application/alerts.store';
           </div>
 
           <div class="action-log">
-            <h3>Registro de acciones</h3>
+            <h3>{{ i18n.t('alerts.modal.actionLog') }}</h3>
             <p>
-              <i></i> Evento reportado por pulsera IoT
+              <i></i> {{ i18n.t('alerts.modal.reportedBy') }}
               <small>{{ alert.timestamp }}</small>
             </p>
             <p>
-              <i></i> Estado actual: <strong>{{ alert.status }}</strong>
+              <i></i> {{ i18n.t('alerts.modal.currentStatus') }}
+              <strong>
+                {{
+                  alert.status === 'Pendiente'
+                    ? i18n.t('alerts.status.pending')
+                    : alert.status === 'Resuelta'
+                      ? i18n.t('alerts.status.resolved')
+                      : i18n.t('alerts.status.attended')
+                }}
+              </strong>
             </p>
           </div>
 
           @if (alert.status !== 'Resuelta') {
-            <button class="primary-btn" (click)="resolve.emit()">Marcar como resuelta</button>
+            <button class="primary-btn" (click)="resolve.emit()">
+              {{ i18n.t('alerts.modal.markResolved') }}
+            </button>
           } @else {
-            <button class="primary-btn" (click)="close.emit()">Cerrar</button>
+            <button class="primary-btn" (click)="close.emit()">
+              {{ i18n.t('alerts.modal.close') }}
+            </button>
           }
 
           <button class="wide-secondary" (click)="attendAlert(alert.id)">
-            Marcar como atendida
+            {{ i18n.t('alerts.modal.markAttended') }}
           </button>
         </div>
       </div>
@@ -63,6 +81,7 @@ export class AlertDetailModalComponent {
   @Output() resolve = new EventEmitter<void>();
 
   store = inject(AlertsStore);
+  i18n = inject(I18nService);
 
   attendAlert(id: string): void {
     this.store.attendAlert(id);
