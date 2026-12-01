@@ -7,6 +7,7 @@ import { I18nService } from '../../../services/i18n.service';
 import { ThemeService } from '../../../services/theme.service';
 import { AuthService } from '../../../../iam/application/auth.service';
 import { SubscriptionsService } from '../../../../account/application/subscriptions.service';
+import { AlertsStore } from '../../../../alerts/application/alerts.store';
 
 interface NavItem {
   key: string;
@@ -41,8 +42,8 @@ interface NavItem {
           >
             <app-icon [name]="item.icon"></app-icon>
             <span>{{ i18n.t(item.key) }}</span>
-            @if (item.badge) {
-              <b>{{ item.badge }}</b>
+            @if (item.route === '/alerts' && alertsStore.pendingAlertsCount() > 0) {
+              <b>{{ alertsStore.pendingAlertsCount() }}</b>
             }
           </button>
         }
@@ -196,6 +197,7 @@ export class SidebarComponent {
   theme = inject(ThemeService);
   auth = inject(AuthService);
   subService = inject(SubscriptionsService);
+  alertsStore = inject(AlertsStore);
 
   isProfileMenuOpen = signal(false);
 
@@ -203,7 +205,7 @@ export class SidebarComponent {
     { key: 'nav.home', route: '/', icon: 'home' },
     { key: 'nav.location', route: '/monitoring/location', icon: 'pin' },
     { key: 'nav.zones', route: '/monitoring/safe-zones', icon: 'shield' },
-    { key: 'nav.alerts', route: '/alerts', icon: 'bell', badge: 2 },
+    { key: 'nav.alerts', route: '/alerts', icon: 'bell' },
     { key: 'nav.network', route: '/care-network', icon: 'users' },
     { key: 'nav.activity', route: '/activity', icon: 'pulse' },
     { key: 'nav.devices', route: '/devices', icon: 'watch' },
